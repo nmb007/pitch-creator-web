@@ -15,6 +15,6 @@ body {
   font-family: ui-sans-serif, system-ui, sans-serif;
 }
 
-a {
+a:not([class]) {
   color: var(--accent);
 }

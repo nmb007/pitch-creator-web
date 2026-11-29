@@ -1,7 +1,15 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, ArrowUpToLine, BookOpen, ChevronRight, Loader2 } from "lucide-react";
+import {
+  ArrowUp,
+  ArrowUpToLine,
+  BookOpen,
+  ChevronRight,
+  Copy,
+  ExternalLink,
+  Loader2,
+} from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import {
   useEffect,
@@ -197,6 +205,8 @@ export function PitchResults() {
   const transcriptRef = useRef<HTMLDivElement>(null);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const copiedTimerRef = useRef<number | null>(null);
+  const [copied, setCopied] = useState(false);
   const liveTurnRef = useRef(false);
   const turnIdsRef = useRef<TurnPendingIds | null>(null);
   const creating = Boolean(pitchId && isCreateStreamActive(pitchId));
@@ -389,6 +399,14 @@ export function PitchResults() {
     };
   }, [pitchId, messages.length, matches.length]);
 
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current != null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
+
   function scrollToTop() {
     transcriptRef.current?.scrollTo({ top: 0, behavior: "smooth" });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -539,6 +557,26 @@ export function PitchResults() {
     }
   }
 
+  async function copyPitchLink() {
+    if (!pitchId) {
+      return;
+    }
+    const path = `/pitch/view?id=${pitchId}`;
+    const absoluteUrl = `${window.location.origin}${path}`;
+    try {
+      await navigator.clipboard.writeText(absoluteUrl);
+      setCopied(true);
+      if (copiedTimerRef.current != null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+      }, 1800);
+    } catch {
+      setError("Could not copy the pitch link. Please copy it from the address bar.");
+    }
+  }
+
   if (!pitchId) {
     return <p>This page needs a pitch id.</p>;
   }
@@ -554,6 +592,7 @@ export function PitchResults() {
     generateAssistantId,
   );
   const statusAfterStudies = Boolean(generateAssistantId) || hasPage;
+  const pitchPagePath = `/pitch/view?id=${pitchId}`;
 
   function renderMessage(message: ChatMessage) {
     // Use the full transcript so a day label is not repeated when the list is
@@ -653,10 +692,33 @@ export function PitchResults() {
 
   return (
     <main className="flex min-h-[calc(100vh-8rem)] flex-col">
-      <header className="mb-4 border-b border-stone-300 pb-3">
-        <h1 className="text-xl font-semibold text-stone-800">
-          {pitch.data?.title || getCreateStreamSeed(pitchId)?.userText || "Pitch chat"}
-        </h1>
+      <header className="sticky top-0 z-20 mb-4 border-b border-stone-300 bg-[var(--paper)] pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-xl font-semibold text-stone-800">
+            {pitch.data?.title || getCreateStreamSeed(pitchId)?.userText || "Pitch chat"}
+          </h1>
+          {hasPage ? (
+            <div className="flex items-center gap-2">
+              <a
+                href={pitchPagePath}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-2 text-sm font-medium text-white no-underline transition-opacity hover:opacity-90"
+              >
+                Open pitch page
+                <ExternalLink className="size-3.5" strokeWidth={2} aria-hidden />
+              </a>
+              <button
+                type="button"
+                onClick={() => void copyPitchLink()}
+                className="inline-flex min-w-[7rem] cursor-pointer items-center justify-center gap-1.5 rounded-full border border-stone-300 bg-white px-3.5 py-2 text-sm font-medium text-stone-700 transition-colors hover:border-stone-400 hover:text-stone-900"
+              >
+                <Copy className="size-3.5" strokeWidth={2} aria-hidden />
+                {copied ? "Copied" : "Copy link"}
+              </button>
+            </div>
+          ) : null}
+        </div>
       </header>
 
       <div ref={transcriptRef} className="flex flex-1 flex-col gap-4 overflow-y-auto pb-4">
