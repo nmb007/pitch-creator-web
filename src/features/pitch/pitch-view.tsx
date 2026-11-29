@@ -378,10 +378,7 @@ export function PitchView() {
   return (
     <main className="mx-auto max-w-3xl">
       <header className="mb-6 border-b border-stone-300 pb-4">
-        <p className="text-xs font-medium tracking-wide text-stone-500 uppercase">
-          Generated pitch
-        </p>
-        <div className="mt-1 flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           {editing ? (
             <input
               value={draftTitle}
