@@ -20,7 +20,12 @@ import {
 } from "react";
 
 import { seedTurnMessages, type TurnPendingIds } from "@/features/pitch/apply-sse-turn";
-import type { ChatMessage, MatchItem } from "@/features/pitch/chat-types";
+import {
+  STATUS_THINKING,
+  STATUS_WORKING,
+  type ChatMessage,
+  type MatchItem,
+} from "@/features/pitch/chat-types";
 import {
   isToolCallBody,
   isToolResultBody,
@@ -615,7 +620,7 @@ export function PitchResults() {
       (!isUser && Boolean(message.body) && isToolCallBody(message.body));
     const toolCallBody = assistantParts?.toolCallJson ?? message.body;
     const prose = assistantParts?.prose ?? "";
-    const pendingLabel = turnStatus || "Hang tight, we're working on it!";
+    const pendingLabel = turnStatus || (runningTool ? STATUS_WORKING : STATUS_THINKING);
 
     return (
       <div key={message.id} className="flex flex-col gap-4">

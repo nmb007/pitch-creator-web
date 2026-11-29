@@ -1,5 +1,10 @@
 import { applyPitchSseEvent, type TurnPendingIds } from "@/features/pitch/apply-sse-turn";
-import type { ChatMessage, MatchItem } from "@/features/pitch/chat-types";
+import {
+  STATUS_THINKING,
+  STATUS_WORKING,
+  type ChatMessage,
+  type MatchItem,
+} from "@/features/pitch/chat-types";
 
 export type LiveSseContext = {
   ids: TurnPendingIds;
@@ -46,12 +51,12 @@ export function handleLiveSseEvent(
   ctx: LiveSseContext,
 ): void {
   if (eventName === "status") {
-    ctx.setTurnStatus(String(data.text ?? "Hang tight, we're working on it!"));
+    ctx.setTurnStatus(String(data.text ?? STATUS_THINKING));
     return;
   }
 
   if (eventName === "tool.selected") {
-    ctx.setTurnStatus(null);
+    ctx.setTurnStatus(STATUS_WORKING);
     const name = String(data.name ?? "tool");
     const args =
       data.args && typeof data.args === "object" && !Array.isArray(data.args)
@@ -72,14 +77,14 @@ export function handleLiveSseEvent(
   }
 
   if (eventName === "tool.started") {
-    ctx.setTurnStatus(null);
+    ctx.setTurnStatus(STATUS_WORKING);
     ctx.setRunningTool(String(data.name ?? "tool"));
     return;
   }
 
   if (eventName === "tool.finished") {
     ctx.setRunningTool(null);
-    ctx.setTurnStatus(null);
+    ctx.setTurnStatus(STATUS_WORKING);
     const name = String(data.name ?? "tool");
     const body = String(data.body ?? `${name}: {}`);
     const row: ChatMessage = {
