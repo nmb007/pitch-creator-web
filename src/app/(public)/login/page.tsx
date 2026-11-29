@@ -9,7 +9,14 @@ export default function LoginPage() {
       </div>
       <h1 className="mt-6 text-center text-xl font-semibold">Sign in</h1>
       <p className="mt-2 text-center text-sm text-stone-600">
-        Use your registered email to sign in. If you don&apos;t have an account yet, please contact your administrator.
+        Need an account? Email{" "}
+        <a
+          className="text-emerald-900 underline underline-offset-2"
+          href="mailto:naveed.masood@arbisoft.com"
+        >
+          naveed.masood@arbisoft.com
+        </a>{" "}
+        to request access.
       </p>
       <LoginForm />
     </main>
