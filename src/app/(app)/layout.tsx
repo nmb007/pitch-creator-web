@@ -12,7 +12,7 @@ import { useHydrated, useSession } from "@/shared/session/use-session";
 
 const NAV = [
   { href: "/decks", label: "Case studies", icon: BookOpen },
-  { href: "/pitch/new", label: "New Chat", icon: MessageSquarePlus },
+  { href: "/chat/new", label: "New Chat", icon: MessageSquarePlus },
 ] as const;
 
 function emailInitial(email: string) {

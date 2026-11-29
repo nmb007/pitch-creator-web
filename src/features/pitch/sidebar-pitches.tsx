@@ -11,7 +11,7 @@ export function SidebarPitches() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   // Only highlight on the chat route. /pitch/view shares ?id= but is a different page.
-  const activeId = pathname === "/pitch" ? searchParams.get("id") : null;
+  const activeId = pathname === "/chat" ? searchParams.get("id") : null;
 
   const pitches = useQuery({
     queryKey: ["pitches"],
@@ -34,7 +34,7 @@ export function SidebarPitches() {
   return (
     <ul className="mt-1 flex flex-col gap-0.5">
       {pitches.data.map((pitch) => {
-        const href = `/pitch?id=${pitch.id}`;
+        const href = `/chat?id=${pitch.id}`;
         const active = activeId === pitch.id;
         const label = pitch.title.trim() || "Untitled chat";
         return (

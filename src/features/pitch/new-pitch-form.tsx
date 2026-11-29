@@ -52,7 +52,7 @@ export function NewPitchForm() {
         file ? { file } : { message: message.trim() },
       );
       await queryClient.invalidateQueries({ queryKey: ["pitches"] });
-      router.replace(`/pitch?id=${pitchId}`);
+      router.replace(`/chat?id=${pitchId}`);
     } catch (caught) {
       setError(
         caught instanceof ApiError
