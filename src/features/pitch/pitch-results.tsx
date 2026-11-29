@@ -666,13 +666,8 @@ export function PitchResults() {
             {message.body ? (
               <MarkdownBody content={message.body} />
             ) : message.pending ? (
-              <p className="flex items-center gap-2 text-stone-600">
-                <Loader2
-                  className="size-3.5 shrink-0 animate-spin"
-                  strokeWidth={2}
-                  aria-hidden
-                />
-                <span>{pendingLabel}</span>
+              <p className="text-stone-600">
+                <span className="status-sweep">{pendingLabel}</span>
               </p>
             ) : null}
             {message.created_at ? (

@@ -18,3 +18,36 @@ body {
 a:not([class]) {
   color: var(--accent);
 }
+
+@keyframes statusSweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.status-sweep {
+  background-image: linear-gradient(
+    90deg,
+    #a8a29e 0%,
+    #a8a29e 38%,
+    #1c1915 50%,
+    #a8a29e 62%,
+    #a8a29e 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: statusSweep 2.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-sweep {
+    animation: none;
+    background: none;
+    color: #57534e;
+  }
+}
