@@ -1,11 +1,41 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { MessageSquare } from "lucide-react";
+import { FileText, MessageSquare } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useState } from "react";
 
 import { apiClient } from "@/shared/api/client";
+
+function PitchReadyIcon() {
+  const [tip, setTip] = useState<{ top: number; left: number } | null>(null);
+
+  return (
+    <span
+      className="relative flex shrink-0 items-center"
+      onMouseEnter={(event) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        setTip({ top: rect.top - 6, left: rect.left + rect.width / 2 });
+      }}
+      onMouseLeave={() => setTip(null)}
+    >
+      {tip ? (
+        <span
+          className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-md bg-stone-800 px-2 py-1 text-[11px] font-medium whitespace-nowrap text-white"
+          style={{ top: tip.top, left: tip.left }}
+        >
+          Pitch ready
+        </span>
+      ) : null}
+      <FileText
+        className="size-3.5 text-[var(--accent)]"
+        strokeWidth={1.75}
+        aria-label="Pitch ready"
+      />
+    </span>
+  );
+}
 
 export function SidebarPitches() {
   const pathname = usePathname();
@@ -49,7 +79,8 @@ export function SidebarPitches() {
               }`}
             >
               <MessageSquare className="size-3.5 shrink-0 opacity-70" strokeWidth={1.75} />
-              <span className="truncate">{label}</span>
+              <span className="min-w-0 flex-1 truncate">{label}</span>
+              {pitch.has_page ? <PitchReadyIcon /> : null}
             </Link>
           </li>
         );

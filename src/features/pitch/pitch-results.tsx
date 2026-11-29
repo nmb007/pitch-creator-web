@@ -467,6 +467,7 @@ export function PitchResults() {
         queryClient.setQueryData(["pitch", pitchId], (current: typeof pitch.data) =>
           current ? { ...current, has_page: true } : current,
         );
+        void queryClient.invalidateQueries({ queryKey: ["pitches"] });
       }
     } catch (caught) {
       setError(
