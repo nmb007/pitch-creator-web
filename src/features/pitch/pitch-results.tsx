@@ -591,7 +591,9 @@ export function PitchResults() {
     messages,
     generateAssistantId,
   );
-  const statusAfterStudies = Boolean(generateAssistantId) || hasPage;
+  const hasPendingAssistant = messages.some(
+    (message) => message.role === "assistant" && message.pending,
+  );
   const pitchPagePath = `/pitch/view?id=${pitchId}`;
 
   function renderMessage(message: ChatMessage) {
@@ -612,10 +614,7 @@ export function PitchResults() {
       (!isUser && Boolean(message.body) && isToolCallBody(message.body));
     const toolCallBody = assistantParts?.toolCallJson ?? message.body;
     const prose = assistantParts?.prose ?? "";
-    const pendingLabel =
-      message.id === generateAssistantId && turnStatus
-        ? turnStatus
-        : "Hang tight, we're working on it!";
+    const pendingLabel = turnStatus || "Hang tight, we're working on it!";
 
     return (
       <div key={message.id} className="flex flex-col gap-4">
@@ -719,7 +718,7 @@ export function PitchResults() {
       <div ref={transcriptRef} className="flex flex-1 flex-col gap-4 overflow-y-auto pb-4">
         {messagesBeforeStudies.map((message) => renderMessage(message))}
 
-        {!statusAfterStudies && turnStatus ? (
+        {!hasPendingAssistant && turnStatus ? (
           <div className="mr-auto max-w-[85%]">
             <p className="inline-flex items-center gap-2 rounded-full bg-stone-200/70 px-3 py-1.5 text-[13px] text-stone-600">
               <Loader2 className="size-3 shrink-0 animate-spin" strokeWidth={2} aria-hidden />
