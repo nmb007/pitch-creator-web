@@ -5,8 +5,8 @@ export default function DecksPage() {
     <main>
       <h1 className="text-3xl font-semibold">Case studies</h1>
       <p className="mt-2 text-sm text-stone-600">
-        Upload the case-study PowerPoint. The page waits until the import
-        finishes.
+        Upload a PowerPoint of your case studies. Once it&apos;s ready, you can ask
+        questions in a new chat.
       </p>
       <DeckUpload />
     </main>
