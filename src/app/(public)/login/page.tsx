@@ -8,7 +8,8 @@ export default function LoginPage() {
         <p className="mt-3 text-2xl font-semibold tracking-tight text-[var(--ink)]">Pitch Creator</p>
       </div>
       <h1 className="mt-6 text-center text-xl font-semibold">Sign in</h1>
-      <p className="mt-2 text-center text-sm text-stone-600">
+      <LoginForm />
+      <p className="mt-6 text-center text-sm text-stone-600">
         Need an account? Email{" "}
         <a
           className="text-emerald-900 underline underline-offset-2"
@@ -18,7 +19,6 @@ export default function LoginPage() {
         </a>{" "}
         to request access.
       </p>
-      <LoginForm />
     </main>
   );
 }
