@@ -15,7 +15,7 @@ export default function LoginPage() {
           className="text-emerald-900 underline underline-offset-2"
           href="mailto:naveed.masood@arbisoft.com"
         >
-          naveed.masood@arbisoft.com
+          site admin
         </a>{" "}
         to request access.
       </p>
