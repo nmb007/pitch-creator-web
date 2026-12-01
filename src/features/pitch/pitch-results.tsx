@@ -705,7 +705,7 @@ export function PitchResults() {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-2 text-sm font-medium text-white no-underline transition-opacity hover:opacity-90"
               >
-                Open pitch page
+                Open Pitch
                 <ExternalLink className="size-3.5" strokeWidth={2} aria-hidden />
               </a>
               <button
