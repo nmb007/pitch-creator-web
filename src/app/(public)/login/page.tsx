@@ -1,6 +1,26 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+
 import { LoginForm } from "@/features/auth/login-form";
+import { useHydrated, useSession } from "@/shared/session/use-session";
 
 export default function LoginPage() {
+  const router = useRouter();
+  const session = useSession();
+  const hydrated = useHydrated();
+
+  useEffect(() => {
+    if (hydrated && session) {
+      router.replace("/decks");
+    }
+  }, [hydrated, router, session]);
+
+  if (!hydrated || session) {
+    return <p className="p-8">Opening the app…</p>;
+  }
+
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6">
       <div className="flex flex-col items-center text-center">
