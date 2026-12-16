@@ -84,6 +84,7 @@ function GenericToolCard({ call }: { call: AssembledToolCall }) {
 export function ToolCard({
   call,
   matches,
+  matchesLoading = false,
   selectedStudyIds,
   hasPage,
   onToggleStudy,
@@ -92,6 +93,7 @@ export function ToolCard({
 }: {
   call: AssembledToolCall;
   matches: MatchItem[];
+  matchesLoading?: boolean;
   selectedStudyIds: string[];
   hasPage: boolean;
   onToggleStudy: (studyId: string, next: boolean) => void;
@@ -135,12 +137,14 @@ export function ToolCard({
   if (call.name === "recommend_pitch_studies") {
     const outputError = toolOutputError(call.output);
     const count = studyCount(call.output) ?? matches.length;
-    const empty = count === 0 && matches.length === 0;
-    const countLabel = empty
-      ? "No studies suggested"
-      : count === 1
-        ? "1 study suggested"
-        : `${count} studies suggested`;
+    const empty = !matchesLoading && count === 0 && matches.length === 0;
+    const countLabel = matchesLoading
+      ? "Loading studies…"
+      : empty
+        ? "No studies suggested"
+        : count === 1
+          ? "1 study suggested"
+          : `${count} studies suggested`;
     return (
       <div className="flex flex-col gap-2">
         <ToolShell
@@ -150,6 +154,7 @@ export function ToolCard({
         />
         <StudyMatchCards
           matches={matches}
+          loading={matchesLoading}
           selectedStudyIds={selectedStudyIds}
           hasPage={hasPage}
           onToggle={onToggleStudy}

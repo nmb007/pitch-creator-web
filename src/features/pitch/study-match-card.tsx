@@ -89,6 +89,7 @@ function StudyMatchCard({
 
 export function StudyMatchCards({
   matches,
+  loading = false,
   selectedStudyIds,
   hasPage,
   onToggle,
@@ -97,6 +98,7 @@ export function StudyMatchCards({
   emptyMessage = "No studies were recommended for this brief. Refine the requirements and try again.",
 }: {
   matches: MatchItem[];
+  loading?: boolean;
   selectedStudyIds: string[];
   hasPage: boolean;
   onToggle: (studyId: string, next: boolean) => void;
@@ -104,6 +106,13 @@ export function StudyMatchCards({
   onGenerate?: () => void;
   emptyMessage?: string;
 }) {
+  if (loading && matches.length === 0) {
+    return (
+      <Bubble variant="secondary">
+        <BubbleContent>Loading recommended studies…</BubbleContent>
+      </Bubble>
+    );
+  }
   if (matches.length === 0) {
     return (
       <Bubble variant="secondary">
@@ -133,7 +142,7 @@ export function StudyMatchCards({
             disabled={busy || selectedStudyIds.length === 0}
             onClick={onGenerate}
           >
-            Generate pitch
+            {busy ? "Generating…" : "Generate pitch"}
           </button>
         </div>
       ) : null}

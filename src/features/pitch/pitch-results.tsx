@@ -232,6 +232,7 @@ function TranscriptEntry({
   fallbackCreatedAt,
   toolCalls,
   matches,
+  matchesLoading,
   selectedStudyIds,
   hasPage,
   busy,
@@ -246,6 +247,7 @@ function TranscriptEntry({
   fallbackCreatedAt?: string | null;
   toolCalls: AssembledToolCall[];
   matches: MatchItem[];
+  matchesLoading?: boolean;
   selectedStudyIds: string[];
   hasPage: boolean;
   busy: boolean;
@@ -317,6 +319,7 @@ function TranscriptEntry({
               key={call.callId}
               call={call}
               matches={matches}
+              matchesLoading={Boolean(matchesLoading)}
               selectedStudyIds={selectedStudyIds}
               hasPage={hasPage}
               busy={busy}
@@ -337,8 +340,8 @@ export function PitchResults() {
   const queryClient = useQueryClient();
   const session = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
-  const [matches, setMatches] = useState<MatchItem[]>([]);
   const [selectedStudyIds, setSelectedStudyIds] = useState<string[]>([]);
+  const [selectionHydrated, setSelectionHydrated] = useState(false);
   const [hasPage, setHasPage] = useState(false);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -371,6 +374,7 @@ export function PitchResults() {
       }
       void queryClient.invalidateQueries({ queryKey: ["pitch", pitchId] });
       void queryClient.invalidateQueries({ queryKey: ["pitch-page", pitchId] });
+      void queryClient.invalidateQueries({ queryKey: ["matches", pitchId] });
       void queryClient.invalidateQueries({ queryKey: ["pitches"] });
     },
   });
@@ -413,20 +417,22 @@ export function PitchResults() {
     },
   });
 
-  const shouldLoadMatches =
-    Boolean(pitchId) &&
-    (Boolean(pitch.data?.has_matches) || Boolean(stream.interrupt));
-
+  // Always fetch matches for this pitch. Recommend cards use this list (not tool JSON).
+  // Do not mirror into useState — a pitchId reset effect used to clear matches after
+  // cache hydration, and structural sharing then skipped the sync effect forever.
   const matchQuery = useQuery({
     queryKey: ["matches", pitchId],
-    enabled: shouldLoadMatches,
+    enabled: Boolean(pitchId),
     queryFn: async () => {
       const { data } = await apiClient.GET("/v1/pitches/{pitch_id}/matches", {
         params: { path: { pitch_id: pitchId ?? "" } },
       });
-      return data ?? [];
+      return (data ?? []) as MatchItem[];
     },
   });
+
+  const matches = matchQuery.data ?? [];
+  const matchesLoading = matchQuery.isPending && matches.length === 0;
 
   useEffect(() => {
     if (!pitch.data) {
@@ -436,15 +442,23 @@ export function PitchResults() {
   }, [pitch.data]);
 
   useEffect(() => {
-    if (!matchQuery.data) {
+    if (matchQuery.data === undefined || selectionHydrated) {
       return;
     }
-    setMatches(matchQuery.data);
-  }, [matchQuery.data]);
+    setSelectedStudyIds(
+      matchQuery.data
+        .filter((row) => row.selected)
+        .map((row) => String(row.study_id)),
+    );
+    setSelectionHydrated(true);
+  }, [matchQuery.data, selectionHydrated]);
 
   useEffect(() => {
     if (stream.interrupt && pitchId) {
+      // Allow re-hydration of selected flags when a new shortlist lands.
+      setSelectionHydrated(false);
       void queryClient.invalidateQueries({ queryKey: ["matches", pitchId] });
+      void queryClient.invalidateQueries({ queryKey: ["pitch", pitchId] });
     }
   }, [stream.interrupt, pitchId, queryClient]);
 
@@ -463,14 +477,6 @@ export function PitchResults() {
       });
     });
   }, [pitchId, stream]);
-
-  useEffect(() => {
-    setMatches([]);
-    setSelectedStudyIds([]);
-    setDraft("");
-    setError(null);
-    openingSubmittedRef.current = null;
-  }, [pitchId]);
 
   useEffect(() => {
     if (busy || !pitchId || pitch.isError) {
@@ -509,12 +515,10 @@ export function PitchResults() {
         params: { path: { pitch_id: pitchId } },
         body: { study_ids: selectedStudyIds },
       });
+      // respond() resolves when the resume run is queued, not when generate
+      // finishes. Keep hasPage false until GET pitch reports has_page (via
+      // onCompleted → invalidate → pitch.data sync).
       await stream.respond(selectedStudyIds);
-      setHasPage(true);
-      queryClient.setQueryData(["pitch", pitchId], (current: typeof pitch.data) =>
-        current ? { ...current, has_page: true, has_matches: true } : current,
-      );
-      void queryClient.invalidateQueries({ queryKey: ["pitches"] });
     } catch (caught) {
       setError(
         caught instanceof ApiError
@@ -599,6 +603,7 @@ export function PitchResults() {
           fallbackCreatedAt={fallbackCreatedAt}
           toolCalls={toolCalls}
           matches={matches}
+          matchesLoading={matchesLoading}
           selectedStudyIds={selectedStudyIds}
           hasPage={hasPage}
           busy={busy}
