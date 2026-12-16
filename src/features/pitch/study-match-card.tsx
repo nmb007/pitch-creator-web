@@ -4,8 +4,9 @@ import { BookOpen, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 import type { MatchItem } from "@/features/pitch/chat-types";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
 
-export function StudyMatchCard({
+function StudyMatchCard({
   match,
   selectable,
   checked,
@@ -83,5 +84,59 @@ export function StudyMatchCard({
         </div>
       ) : null}
     </li>
+  );
+}
+
+export function StudyMatchCards({
+  matches,
+  selectedStudyIds,
+  hasPage,
+  onToggle,
+  busy,
+  onGenerate,
+  emptyMessage = "No studies were recommended for this brief. Refine the requirements and try again.",
+}: {
+  matches: MatchItem[];
+  selectedStudyIds: string[];
+  hasPage: boolean;
+  onToggle: (studyId: string, next: boolean) => void;
+  busy?: boolean;
+  onGenerate?: () => void;
+  emptyMessage?: string;
+}) {
+  if (matches.length === 0) {
+    return (
+      <Bubble variant="secondary">
+        <BubbleContent>{emptyMessage}</BubbleContent>
+      </Bubble>
+    );
+  }
+
+  return (
+    <>
+      <ul className="flex flex-col gap-3">
+        {matches.map((match) => (
+          <StudyMatchCard
+            key={`${match.study_id}-${match.rank}`}
+            match={match}
+            selectable={!hasPage}
+            checked={selectedStudyIds.includes(match.study_id)}
+            onToggle={onToggle}
+          />
+        ))}
+      </ul>
+      {!hasPage && onGenerate ? (
+        <div className="mt-2 flex justify-end">
+          <button
+            type="button"
+            className="cursor-pointer rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+            disabled={busy || selectedStudyIds.length === 0}
+            onClick={onGenerate}
+          >
+            Generate pitch
+          </button>
+        </div>
+      ) : null}
+    </>
   );
 }

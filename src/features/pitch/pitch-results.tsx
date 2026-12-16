@@ -27,7 +27,7 @@ import {
 import { type MatchItem } from "@/features/pitch/chat-types";
 import { messageText, reasoningSegments } from "@/features/pitch/message-text";
 import { takeOpeningText } from "@/features/pitch/opening-storage";
-import { StudyMatchCard } from "@/features/pitch/study-match-card";
+import { StudyMatchCards } from "@/features/pitch/study-match-card";
 import { ToolCard, toolCallsForMessage } from "@/features/pitch/tool-card";
 import {
   MessageScroller,
@@ -675,29 +675,14 @@ export function PitchResults() {
                         </p>
                       ) : null}
                     </div>
-                    <ul className="flex flex-col gap-3">
-                      {matches.map((match) => (
-                        <StudyMatchCard
-                          key={`${match.study_id}-${match.rank}`}
-                          match={match}
-                          selectable={!hasPage}
-                          checked={selectedStudyIds.includes(match.study_id)}
-                          onToggle={toggleStudy}
-                        />
-                      ))}
-                    </ul>
-                    {!hasPage ? (
-                      <div className="mt-4 flex justify-end">
-                        <button
-                          type="button"
-                          className="cursor-pointer rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
-                          disabled={busy || selectedStudyIds.length === 0}
-                          onClick={() => void generatePitch()}
-                        >
-                          Generate pitch
-                        </button>
-                      </div>
-                    ) : null}
+                    <StudyMatchCards
+                      matches={matches}
+                      selectedStudyIds={selectedStudyIds}
+                      hasPage={hasPage}
+                      onToggle={toggleStudy}
+                      busy={busy}
+                      onGenerate={() => void generatePitch()}
+                    />
                   </section>
                 </MessageScrollerItem>
               ) : null}
