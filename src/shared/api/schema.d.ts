@@ -249,6 +249,10 @@ export interface components {
             updated_at: string;
             has_matches: boolean;
             has_page: boolean;
+            opening_text?: string | null;
+        };
+        SelectionAppliedResponse: {
+            study_ids: string[];
         };
         SelectionRequest: {
             study_ids: string[];
@@ -454,13 +458,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description SSE stream for the first turn (ready, message.user, assistant.delta, assistant.message, matches, interrupted, error, done) */
+            /** @description Pitch row and optional opening text for the first Aegra run */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/event-stream": string;
+                    "application/json": components["schemas"]["PitchResponse"];
                 };
             };
         };
@@ -502,13 +506,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description SSE stream for pitch generation (status, assistant.delta, assistant.message, error, done) */
+            /** @description Selected study ids marked on pitch_matches */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/event-stream": string;
+                    "application/json": components["schemas"]["SelectionAppliedResponse"];
                 };
             };
         };
