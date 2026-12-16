@@ -1,4 +1,3 @@
-export const STATUS_THINKING = "Thinking…";
 export const STATUS_WORKING = "Hang tight, we're working on it!";
 
 export type ChatMessage = {
