@@ -1,134 +1,98 @@
 "use client";
 
+import { HumanMessage, type AIMessage, type BaseMessage } from "@langchain/core/messages";
+import {
+  type AssembledToolCall,
+  STREAM_CONTROLLER,
+  useStream,
+  useToolCalls,
+} from "@langchain/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowUp,
-  ArrowUpToLine,
-  BookOpen,
-  ChevronRight,
   Copy,
   ExternalLink,
-  Loader2,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import {
+  useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type FormEvent,
-  type KeyboardEvent,
+  type RefObject,
 } from "react";
 
-import { seedTurnMessages, type TurnPendingIds } from "@/features/pitch/apply-sse-turn";
+import { type MatchItem } from "@/features/pitch/chat-types";
+import { messageText, reasoningSegments } from "@/features/pitch/message-text";
+import { takeOpeningText } from "@/features/pitch/opening-storage";
+import { StudyMatchCard } from "@/features/pitch/study-match-card";
+import { ToolCard, toolCallsForMessage } from "@/features/pitch/tool-card";
 import {
-  STATUS_THINKING,
-  STATUS_WORKING,
-  type ChatMessage,
-  type MatchItem,
-} from "@/features/pitch/chat-types";
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+  useMessageScroller,
+} from "@/features/pitch/ui/message-scroller";
+import { PromptInput } from "@/features/pitch/ui/prompt-input";
+import { Reasoning, ThinkingIndicator } from "@/features/pitch/ui/reasoning";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import {
-  isToolCallBody,
-  isToolResultBody,
-  splitAssistantBody,
-  toolCallNameFromBody,
-  ToolCallBlock,
-  ToolResultBlock,
-} from "@/features/pitch/chat-tool-block";
-import { handleLiveSseEvent } from "@/features/pitch/handle-live-sse";
-import {
-  attachCreateStream,
-  clearCreateStream,
-  getCreateStreamSeed,
-  isCreateStreamActive,
-} from "@/features/pitch/pitch-stream-session";
+  Message,
+  MessageContent,
+  MessageFooter,
+} from "@/components/ui/message";
 import { apiClient } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
+import { env } from "@/shared/config/env";
 import {
-  postPitchMessageStream,
-  putPitchSelectionStream,
-  readPitchSse,
-} from "@/shared/api/sse";
+  getServerSnapshot,
+  getSnapshot,
+  subscribe,
+} from "@/shared/session/session-store";
 import { MarkdownBody } from "@/shared/ui/markdown-body";
 
-function StudyMatchCard({
-  match,
-  selectable,
-  checked,
-  onToggle,
-}: {
-  match: MatchItem;
-  selectable: boolean;
-  checked: boolean;
-  onToggle: (studyId: string, next: boolean) => void;
-}) {
-  const [sourceOpen, setSourceOpen] = useState(false);
-  return (
-    <li
-      className={
-        selectable && checked
-          ? "rounded-xl border border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_10%,white)] p-4"
-          : "rounded-xl border border-stone-300 bg-white p-4"
-      }
-    >
-      <div className="flex items-start gap-3">
-        {selectable ? (
-          <label className="mt-0.5 flex size-6 shrink-0 cursor-pointer items-center justify-center">
-            <input
-              type="checkbox"
-              className="size-4 accent-[var(--accent)]"
-              checked={checked}
-              onChange={(event) => onToggle(match.study_id, event.target.checked)}
-              aria-label={`Select ${match.title}`}
-            />
-          </label>
-        ) : (
-          <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-stone-200/80 text-xs font-medium text-stone-600">
-            {match.rank}
-          </span>
-        )}
-        <div className="min-w-0 flex-1">
-          <p className="text-xs text-stone-500">{match.section}</p>
-          <h3 className="mt-0.5 text-base font-semibold leading-snug text-stone-800">
-            {match.title}
-          </h3>
-        </div>
-      </div>
-      {match.reason ? (
-        <div className="mt-3">
-          <p className="text-[11px] font-medium tracking-wide text-stone-500 uppercase">
-            Why it fits
-          </p>
-          <p className="mt-1 text-sm leading-relaxed text-stone-800">{match.reason}</p>
-        </div>
-      ) : null}
-      {match.source_quote ? (
-        <div className="mt-3 overflow-hidden rounded-lg border border-stone-200 bg-stone-50">
-          <button
-            type="button"
-            className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-stone-600 transition-colors hover:bg-stone-100"
-            aria-expanded={sourceOpen}
-            onClick={() => setSourceOpen((open) => !open)}
-          >
-            <BookOpen className="size-3.5 shrink-0 text-stone-500" strokeWidth={1.75} />
-            <span className="min-w-0 flex-1 text-[13px] font-medium">Source</span>
-            <ChevronRight
-              className={`size-4 shrink-0 text-stone-400 transition-transform ${
-                sourceOpen ? "rotate-90" : ""
-              }`}
-              strokeWidth={1.75}
-            />
-          </button>
-          {sourceOpen ? (
-            <div className="border-t border-stone-200 px-3 py-3">
-              <blockquote className="border-l-2 border-stone-300 pl-3 text-sm leading-relaxed whitespace-pre-wrap text-stone-600">
-                {match.source_quote}
-              </blockquote>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-    </li>
-  );
+/** Aegra rejects LangGraph SDK `select` values like `kwargs` with 422. */
+const AEGRA_RUN_SELECT = new Set([
+  "run_id",
+  "thread_id",
+  "assistant_id",
+  "status",
+  "input",
+  "output",
+  "error_message",
+  "config",
+  "context",
+  "user_id",
+  "created_at",
+  "updated_at",
+]);
+
+function aegraFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const raw =
+    typeof input === "string"
+      ? input
+      : input instanceof URL
+        ? input.toString()
+        : input.url;
+  if (!raw.includes("/runs?") || !raw.includes("select=")) {
+    return fetch(input, init);
+  }
+  const url = new URL(raw);
+  const requested = url.searchParams.getAll("select");
+  const allowed = requested.filter((field) => AEGRA_RUN_SELECT.has(field));
+  if (allowed.length === requested.length) {
+    return fetch(input, init);
+  }
+  url.searchParams.delete("select");
+  for (const field of allowed) {
+    url.searchParams.append("select", field);
+  }
+  return fetch(url.toString(), init);
 }
 
 function dayKey(iso: string) {
@@ -170,19 +134,77 @@ function formatMessageTime(iso: string) {
   });
 }
 
-/** Keep the pitch-ready reply (and its live pending bubble) below Suggested studies. */
+/**
+ * Prefer the thread-history timestamp from the stream engine. The public
+ * `useMessageMetadata` hook only exposes fork metadata now, so day labels
+ * must read `getMessagesMetadata` from the controller.
+ */
+function messageCreatedAt(
+  stream: ReturnType<typeof useStream>,
+  message: BaseMessage | undefined,
+): string | null {
+  if (!message) {
+    return null;
+  }
+  const engine = stream[STREAM_CONTROLLER] as {
+    getMessagesMetadata?: (
+      message: BaseMessage,
+      index?: number,
+    ) => { firstSeenState?: { created_at?: string | null } | undefined } | undefined;
+  };
+  const created = engine.getMessagesMetadata?.(message)?.firstSeenState?.created_at;
+  return typeof created === "string" && created.length > 0 ? created : null;
+}
+
+function isVisibleMessage(message: BaseMessage): boolean {
+  const type = message.getType();
+  if (type === "human" || type === "ai") {
+    return true;
+  }
+  return false;
+}
+
+/** True once the turn has streamed assistant text, reasoning, or a tool card. */
+function hasAssistantProgress(
+  messages: BaseMessage[],
+  toolCalls: AssembledToolCall[],
+): boolean {
+  if (toolCalls.some((call) => call.status === "running")) {
+    return true;
+  }
+  let lastHuman = -1;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i]?.getType() === "human") {
+      lastHuman = i;
+      break;
+    }
+  }
+  const afterHuman = lastHuman >= 0 ? messages.slice(lastHuman + 1) : messages;
+  for (const message of afterHuman) {
+    if (message.getType() !== "ai") {
+      continue;
+    }
+    if (messageText(message).trim()) {
+      return true;
+    }
+    if (reasoningSegments(message).length > 0) {
+      return true;
+    }
+    const ai = message as AIMessage;
+    if ((ai.tool_calls?.length ?? 0) > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function splitAroundPitchReply(
-  messages: ChatMessage[],
-  generateAssistantId: string | null,
-): { before: ChatMessage[]; after: ChatMessage[] } {
-  const byLink = messages.findIndex(
-    (message) => message.role === "assistant" && message.body.includes("/pitch/view?"),
+  messages: BaseMessage[],
+): { before: BaseMessage[]; after: BaseMessage[] } {
+  const splitAt = messages.findIndex(
+    (message) =>
+      message.getType() === "ai" && messageText(message).includes("/pitch/view?"),
   );
-  const byId =
-    generateAssistantId == null
-      ? -1
-      : messages.findIndex((message) => message.id === generateAssistantId);
-  const splitAt = byLink >= 0 ? byLink : byId;
   if (splitAt < 0) {
     return { before: messages, after: [] };
   }
@@ -192,29 +214,190 @@ function splitAroundPitchReply(
   };
 }
 
+function DayLabel({ label }: { label: string }) {
+  return (
+    <div className="flex justify-center py-1">
+      <span className="rounded-full bg-muted px-3 py-1 text-[11px] font-medium text-muted-foreground">
+        {label}
+      </span>
+    </div>
+  );
+}
+
+function TranscriptEntry({
+  stream,
+  message,
+  prevMessage,
+  messageId,
+  fallbackCreatedAt,
+  toolCalls,
+  matches,
+  selectedStudyIds,
+  hasPage,
+  busy,
+  reasoningRunning,
+  onToggleStudy,
+  onGenerate,
+}: {
+  stream: ReturnType<typeof useStream>;
+  message: BaseMessage;
+  prevMessage?: BaseMessage | undefined;
+  messageId: string;
+  fallbackCreatedAt?: string | null;
+  toolCalls: AssembledToolCall[];
+  matches: MatchItem[];
+  selectedStudyIds: string[];
+  hasPage: boolean;
+  busy: boolean;
+  reasoningRunning?: boolean;
+  onToggleStudy: (studyId: string, next: boolean) => void;
+  onGenerate: () => void;
+}) {
+  const createdAt =
+    messageCreatedAt(stream, message) ?? fallbackCreatedAt ?? null;
+  const prevCreatedAt = prevMessage
+    ? messageCreatedAt(stream, prevMessage) ?? fallbackCreatedAt ?? null
+    : null;
+  const showDay =
+    Boolean(createdAt) &&
+    (!prevCreatedAt || dayKey(prevCreatedAt) !== dayKey(createdAt!));
+  const dayLabel = showDay && createdAt ? formatDayLabel(createdAt) : null;
+  const timeLabel = createdAt ? formatMessageTime(createdAt) : null;
+
+  const type = message.getType();
+  if (type === "human") {
+    const text = messageText(message);
+    if (!text.trim()) {
+      return null;
+    }
+    return (
+      <MessageScrollerItem messageId={messageId}>
+        {dayLabel ? <DayLabel label={dayLabel} /> : null}
+        <Message align="end">
+          <MessageContent>
+            <Bubble align="end" variant="muted">
+              <BubbleContent>
+                <MarkdownBody content={text} />
+              </BubbleContent>
+            </Bubble>
+            {timeLabel ? <MessageFooter>{timeLabel}</MessageFooter> : null}
+          </MessageContent>
+        </Message>
+      </MessageScrollerItem>
+    );
+  }
+
+  if (type !== "ai") {
+    return null;
+  }
+
+  const ai = message as AIMessage;
+  const prose = messageText(message);
+  const reasoning = reasoningSegments(message);
+  const calls = toolCallsForMessage(
+    (ai.tool_calls ?? []).map((call) => call.id),
+    toolCalls,
+  );
+
+  return (
+    <MessageScrollerItem messageId={messageId}>
+      {dayLabel ? <DayLabel label={dayLabel} /> : null}
+      <Message>
+        <MessageContent className="gap-2">
+          <Reasoning segments={reasoning} running={Boolean(reasoningRunning)} />
+          {prose.trim() ? (
+            <Bubble variant="secondary">
+              <BubbleContent>
+                <MarkdownBody content={prose} />
+              </BubbleContent>
+            </Bubble>
+          ) : null}
+          {calls.map((call) => (
+            <ToolCard
+              key={call.callId}
+              call={call}
+              matches={matches}
+              selectedStudyIds={selectedStudyIds}
+              hasPage={hasPage}
+              busy={busy}
+              onToggleStudy={onToggleStudy}
+              onGenerate={onGenerate}
+            />
+          ))}
+          {timeLabel ? <MessageFooter>{timeLabel}</MessageFooter> : null}
+        </MessageContent>
+      </Message>
+    </MessageScrollerItem>
+  );
+}
+
 export function PitchResults() {
   const params = useSearchParams();
   const pitchId = params.get("id");
   const queryClient = useQueryClient();
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const session = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+
   const [matches, setMatches] = useState<MatchItem[]>([]);
   const [selectedStudyIds, setSelectedStudyIds] = useState<string[]>([]);
   const [hasPage, setHasPage] = useState(false);
-  const [generateAssistantId, setGenerateAssistantId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [turnStatus, setTurnStatus] = useState<string | null>(null);
-  const [runningTool, setRunningTool] = useState<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const transcriptRef = useRef<HTMLDivElement>(null);
-  const [showBackToTop, setShowBackToTop] = useState(false);
+  const openingSubmittedRef = useRef<string | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const copiedTimerRef = useRef<number | null>(null);
   const [copied, setCopied] = useState(false);
-  const liveTurnRef = useRef(false);
-  const turnIdsRef = useRef<TurnPendingIds | null>(null);
-  const creating = Boolean(pitchId && isCreateStreamActive(pitchId));
+
+  const defaultHeaders = useMemo(() => {
+    const token = session?.token;
+    if (!token) {
+      return undefined;
+    }
+    return { Authorization: `Bearer ${token}` };
+  }, [session?.token]);
+
+  const stream = useStream({
+    apiUrl: env.aegraUrl,
+    assistantId: "pitch",
+    threadId: pitchId,
+    defaultHeaders,
+    // Aegra is not LangGraph Platform: server queue probes `select=kwargs` (422)
+    // and watchThread hits GET /threads/{id}/stream (route missing → 404).
+    queue: "local",
+    watchThread: false,
+    fetch: aegraFetch,
+    onCompleted: () => {
+      if (!pitchId) {
+        return;
+      }
+      void queryClient.invalidateQueries({ queryKey: ["pitch", pitchId] });
+      void queryClient.invalidateQueries({ queryKey: ["pitch-page", pitchId] });
+      void queryClient.invalidateQueries({ queryKey: ["pitches"] });
+    },
+  });
+
+  useEffect(() => {
+    if (!stream.error) {
+      return;
+    }
+    setError(
+      stream.error instanceof Error
+        ? stream.error.message
+        : "The conversation failed.",
+    );
+  }, [stream.error]);
+
+  const toolCalls = useToolCalls(stream);
+  const visibleMessages = useMemo(
+    () => stream.messages.filter(isVisibleMessage),
+    [stream.messages],
+  );
+
+  const busy = stream.isLoading;
+  const showThinking = busy && !hasAssistantProgress(visibleMessages, toolCalls);
+  const lastVisibleId =
+    visibleMessages.length > 0
+      ? visibleMessages[visibleMessages.length - 1]?.id
+      : undefined;
 
   const pitch = useQuery({
     queryKey: ["pitch", pitchId],
@@ -230,21 +413,13 @@ export function PitchResults() {
     },
   });
 
-  const history = useQuery({
-    queryKey: ["messages", pitchId],
-    enabled: Boolean(pitchId) && !creating,
-    queryFn: async () => {
-      const { data } = await apiClient.GET("/v1/pitches/{pitch_id}/messages", {
-        params: { path: { pitch_id: pitchId ?? "" } },
-      });
-      return data ?? [];
-    },
-  });
+  const shouldLoadMatches =
+    Boolean(pitchId) &&
+    (Boolean(pitch.data?.has_matches) || Boolean(stream.interrupt));
 
-  // Only fetch matches when GET pitch says this thread already has shortlist rows.
   const matchQuery = useQuery({
     queryKey: ["matches", pitchId],
-    enabled: Boolean(pitchId) && Boolean(pitch.data?.has_matches) && !creating,
+    enabled: shouldLoadMatches,
     queryFn: async () => {
       const { data } = await apiClient.GET("/v1/pitches/{pitch_id}/matches", {
         params: { path: { pitch_id: pitchId ?? "" } },
@@ -254,38 +429,6 @@ export function PitchResults() {
   });
 
   useEffect(() => {
-    if (busy || !pitchId || pitch.isError) {
-      return;
-    }
-    if (!creating && (pitch.isPending || history.isPending)) {
-      return;
-    }
-    composerRef.current?.focus();
-  }, [
-    busy,
-    pitchId,
-    creating,
-    pitch.isPending,
-    pitch.isError,
-    history.isPending,
-  ]);
-
-  useEffect(() => {
-    setMessages([]);
-    setMatches([]);
-    setSelectedStudyIds([]);
-    setHasPage(false);
-    setGenerateAssistantId(null);
-    setDraft("");
-    setError(null);
-    setBusy(false);
-    setTurnStatus(null);
-    setRunningTool(null);
-    liveTurnRef.current = false;
-    turnIdsRef.current = null;
-  }, [pitchId]);
-
-  useEffect(() => {
     if (!pitch.data) {
       return;
     }
@@ -293,116 +436,51 @@ export function PitchResults() {
   }, [pitch.data]);
 
   useEffect(() => {
-    if (!pitchId) {
-      return;
-    }
-
-    const seed = getCreateStreamSeed(pitchId);
-    if (!seed && !isCreateStreamActive(pitchId)) {
-      return;
-    }
-
-    const seeded = seedTurnMessages(seed?.userText || "…");
-    turnIdsRef.current = seeded.ids;
-    setMessages(seeded.messages);
-    setBusy(true);
-    liveTurnRef.current = true;
-    setError(null);
-    setTurnStatus(null);
-    setRunningTool(null);
-
-    const detach = attachCreateStream(
-      pitchId,
-      (packet) => {
-        const ids = turnIdsRef.current;
-        if (!ids) {
-          return;
-        }
-        try {
-          handleLiveSseEvent(packet.event, packet.data, {
-            ids,
-            setMessages,
-            setMatches,
-            setTurnStatus,
-            setRunningTool,
-            onMatches: (items) => {
-              queryClient.setQueryData(["matches", pitchId], items);
-              queryClient.setQueryData(["pitch", pitchId], (current: typeof pitch.data) =>
-                current ? { ...current, has_matches: items.length > 0 } : current,
-              );
-            },
-          });
-        } catch (caught) {
-          setError(
-            caught instanceof Error ? caught.message : "The turn failed.",
-          );
-          liveTurnRef.current = false;
-          setBusy(false);
-          setTurnStatus(null);
-          setRunningTool(null);
-        }
-      },
-      () => {
-        liveTurnRef.current = false;
-        setBusy(false);
-        setTurnStatus(null);
-        setRunningTool(null);
-        clearCreateStream(pitchId);
-        void queryClient.invalidateQueries({ queryKey: ["pitch-page", pitchId] });
-      },
-    );
-
-    if (!detach) {
-      liveTurnRef.current = false;
-      setBusy(false);
-      return;
-    }
-
-    return detach;
-  }, [pitchId, queryClient]);
-
-  useEffect(() => {
-    // Only hydrate from GET when history payload changes (load / pitch switch).
-    // Do not re-run when a live turn ends (busy→false), or stale cache wipes SSE.
-    if (!history.data || liveTurnRef.current) {
-      return;
-    }
-    setMessages(
-      history.data.map((row) => ({
-        id: row.id,
-        role: row.role,
-        body: row.body,
-        created_at: row.created_at,
-      })),
-    );
-  }, [history.data, pitchId]);
-
-  useEffect(() => {
-    if (!matchQuery.data || liveTurnRef.current) {
+    if (!matchQuery.data) {
       return;
     }
     setMatches(matchQuery.data);
-  }, [matchQuery.data, pitchId]);
+  }, [matchQuery.data]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, matches, busy, turnStatus]);
+    if (stream.interrupt && pitchId) {
+      void queryClient.invalidateQueries({ queryKey: ["matches", pitchId] });
+    }
+  }, [stream.interrupt, pitchId, queryClient]);
 
   useEffect(() => {
-    const node = transcriptRef.current;
-    const onScroll = () => {
-      const windowDown = window.scrollY > 240;
-      const transcriptDown = (node?.scrollTop ?? 0) > 240;
-      setShowBackToTop(windowDown || transcriptDown);
-    };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    node?.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      node?.removeEventListener("scroll", onScroll);
-    };
-  }, [pitchId, messages.length, matches.length]);
+    if (!pitchId || openingSubmittedRef.current === pitchId) {
+      return;
+    }
+    const opening = takeOpeningText(pitchId);
+    if (!opening) {
+      return;
+    }
+    openingSubmittedRef.current = pitchId;
+    void stream.hydrationPromise.then(() => {
+      void stream.submit({
+        messages: [new HumanMessage(opening)],
+      });
+    });
+  }, [pitchId, stream]);
+
+  useEffect(() => {
+    setMatches([]);
+    setSelectedStudyIds([]);
+    setDraft("");
+    setError(null);
+    openingSubmittedRef.current = null;
+  }, [pitchId]);
+
+  useEffect(() => {
+    if (busy || !pitchId || pitch.isError) {
+      return;
+    }
+    if (pitch.isPending || stream.isThreadLoading) {
+      return;
+    }
+    composerRef.current?.focus();
+  }, [busy, pitchId, pitch.isPending, pitch.isError, stream.isThreadLoading]);
 
   useEffect(() => {
     return () => {
@@ -412,68 +490,31 @@ export function PitchResults() {
     };
   }, []);
 
-  function scrollToTop() {
-    transcriptRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  function toggleStudy(studyId: string, next: boolean) {
+  const toggleStudy = useCallback((studyId: string, next: boolean) => {
     setSelectedStudyIds((current) => {
       if (next) {
         return current.includes(studyId) ? current : [...current, studyId];
       }
       return current.filter((id) => id !== studyId);
     });
-  }
+  }, []);
 
   async function generatePitch() {
     if (!pitchId || selectedStudyIds.length === 0 || busy || hasPage) {
       return;
     }
     setError(null);
-    setBusy(true);
-    liveTurnRef.current = true;
-    setTurnStatus(null);
-    setRunningTool(null);
-    const seeded = seedTurnMessages("");
-    turnIdsRef.current = seeded.ids;
-    setGenerateAssistantId(seeded.ids.assistantId);
-    const pendingAssistant: ChatMessage = {
-      id: seeded.ids.assistantId,
-      role: "assistant",
-      body: "",
-      pending: true,
-    };
-    setMessages((current) => [...current, pendingAssistant]);
     try {
-      const response = await putPitchSelectionStream(pitchId, selectedStudyIds);
-      let wrotePage = false;
-      await readPitchSse(response, (eventName, data) => {
-        const ids = turnIdsRef.current;
-        if (!ids) {
-          return;
-        }
-        if (eventName === "assistant.message") {
-          wrotePage = true;
-          if (typeof data.id === "string" && data.id) {
-            setGenerateAssistantId(data.id);
-          }
-        }
-        handleLiveSseEvent(eventName, data, {
-          ids,
-          setMessages,
-          setMatches,
-          setTurnStatus,
-          setRunningTool,
-        });
+      await apiClient.PUT("/v1/pitches/{pitch_id}/selection", {
+        params: { path: { pitch_id: pitchId } },
+        body: { study_ids: selectedStudyIds },
       });
-      if (wrotePage) {
-        setHasPage(true);
-        queryClient.setQueryData(["pitch", pitchId], (current: typeof pitch.data) =>
-          current ? { ...current, has_page: true } : current,
-        );
-        void queryClient.invalidateQueries({ queryKey: ["pitches"] });
-      }
+      await stream.respond(selectedStudyIds);
+      setHasPage(true);
+      queryClient.setQueryData(["pitch", pitchId], (current: typeof pitch.data) =>
+        current ? { ...current, has_page: true, has_matches: true } : current,
+      );
+      void queryClient.invalidateQueries({ queryKey: ["pitches"] });
     } catch (caught) {
       setError(
         caught instanceof ApiError
@@ -482,21 +523,10 @@ export function PitchResults() {
             ? caught.message
             : "The pitch could not be generated.",
       );
-      const ids = turnIdsRef.current;
-      if (ids) {
-        setMessages((current) => current.filter((row) => row.id !== ids.assistantId));
-      }
-      setGenerateAssistantId(null);
-    } finally {
-      liveTurnRef.current = false;
-      setBusy(false);
-      setTurnStatus(null);
-      setRunningTool(null);
-      turnIdsRef.current = null;
     }
   }
 
-  async function sendFollowUp(event: FormEvent) {
+  async function sendFollowUp(event: FormEvent, scrollToEnd?: () => void) {
     event.preventDefault();
     if (!pitchId || !draft.trim() || busy) {
       return;
@@ -504,62 +534,16 @@ export function PitchResults() {
     const text = draft.trim();
     setDraft("");
     setError(null);
-    setBusy(true);
-    liveTurnRef.current = true;
-    setTurnStatus(null);
-    setRunningTool(null);
-    const seeded = seedTurnMessages(text);
-    turnIdsRef.current = seeded.ids;
-    setMessages((current) => [...current, ...seeded.messages]);
+    // Re-engage live-edge follow before the new turn lands.
+    scrollToEnd?.();
     try {
-      const response = await postPitchMessageStream(pitchId, text);
-      await readPitchSse(response, (eventName, data) => {
-        const ids = turnIdsRef.current;
-        if (!ids) {
-          return;
-        }
-        handleLiveSseEvent(eventName, data, {
-          ids,
-          setMessages,
-          setMatches,
-          setTurnStatus,
-          setRunningTool,
-          onMatches: (items) => {
-            queryClient.setQueryData(["matches", pitchId], items);
-            queryClient.setQueryData(["pitch", pitchId], (current: typeof pitch.data) =>
-              current ? { ...current, has_matches: items.length > 0 } : current,
-            );
-          },
-        });
+      await stream.submit({
+        messages: [new HumanMessage(text)],
       });
     } catch (caught) {
       setError(
-        caught instanceof ApiError
-          ? caught.message
-          : caught instanceof Error
-            ? caught.message
-            : "The message could not be sent.",
+        caught instanceof Error ? caught.message : "The message could not be sent.",
       );
-      const ids = turnIdsRef.current;
-      if (ids) {
-        setMessages((current) =>
-          current.filter((row) => row.id !== ids.userId && row.id !== ids.assistantId),
-        );
-      }
-    } finally {
-      liveTurnRef.current = false;
-      setBusy(false);
-      setTurnStatus(null);
-      setRunningTool(null);
-      turnIdsRef.current = null;
-      void queryClient.invalidateQueries({ queryKey: ["pitch-page", pitchId] });
-    }
-  }
-
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      event.currentTarget.form?.requestSubmit();
     }
   }
 
@@ -586,116 +570,67 @@ export function PitchResults() {
   if (!pitchId) {
     return <p>This page needs a pitch id.</p>;
   }
-  if (!creating && (pitch.isPending || history.isPending)) {
+  if (pitch.isPending || stream.isThreadLoading) {
     return <p>Loading the conversation…</p>;
   }
   if (pitch.isError) {
     return <p className="text-red-700">The pitch could not be loaded.</p>;
   }
 
-  const { before: messagesBeforeStudies, after: messagesAfterStudies } = splitAroundPitchReply(
-    messages,
-    generateAssistantId,
-  );
-  const hasPendingAssistant = messages.some(
-    (message) => message.role === "assistant" && message.pending,
-  );
+  const { before: messagesBeforeStudies, after: messagesAfterStudies } =
+    splitAroundPitchReply(visibleMessages);
+
   const pitchPagePath = `/pitch/view?id=${pitchId}`;
 
-  function renderMessage(message: ChatMessage) {
-    // Use the full transcript so a day label is not repeated when the list is
-    // split around Suggested studies.
-    const fullIndex = messages.findIndex((row) => row.id === message.id);
-    const prev = fullIndex > 0 ? messages[fullIndex - 1] : undefined;
-    const showDay =
-      Boolean(message.created_at) &&
-      (!prev?.created_at || dayKey(prev.created_at) !== dayKey(message.created_at!));
-    const isUser = message.role === "user";
-    const asToolResult =
-      !isUser && Boolean(message.body) && isToolResultBody(message.body, message.role);
-    const assistantParts =
-      !isUser && !asToolResult && message.body ? splitAssistantBody(message.body) : null;
-    const asToolCall =
-      Boolean(assistantParts?.toolCallJson) ||
-      (!isUser && Boolean(message.body) && isToolCallBody(message.body));
-    const toolCallBody = assistantParts?.toolCallJson ?? message.body;
-    const prose = assistantParts?.prose ?? "";
-    const pendingLabel = turnStatus || (runningTool ? STATUS_WORKING : STATUS_THINKING);
+  const fallbackCreatedAt = pitch.data?.created_at ?? null;
 
-    return (
-      <div key={message.id} className="flex flex-col gap-4">
-        {showDay && message.created_at ? (
-          <div className="flex justify-center">
-            <span className="rounded-full bg-stone-200/80 px-3 py-1 text-[11px] font-medium text-stone-600">
-              {formatDayLabel(message.created_at)}
-            </span>
-          </div>
-        ) : null}
-
-        {asToolResult ? (
-          <div className="flex flex-col gap-1">
-            <ToolResultBlock body={message.body} />
-            {message.created_at ? (
-              <p className="pl-1 text-[11px] leading-none text-stone-500">
-                {formatMessageTime(message.created_at)}
-              </p>
-            ) : null}
-          </div>
-        ) : asToolCall ? (
-          <div className="flex flex-col gap-2">
-            {prose ? (
-              <div className="mr-auto max-w-[85%] rounded-2xl bg-stone-200/60 px-4 py-3 text-sm">
-                <MarkdownBody content={prose} />
-              </div>
-            ) : null}
-            <ToolCallBlock
-              body={toolCallBody}
-              running={
-                Boolean(runningTool) && toolCallNameFromBody(toolCallBody) === runningTool
-              }
-            />
-            {message.created_at ? (
-              <p className="pl-1 text-[11px] leading-none text-stone-500">
-                {formatMessageTime(message.created_at)}
-              </p>
-            ) : null}
-          </div>
-        ) : (
-          <div
-            className={
-              isUser
-                ? "ml-auto max-w-[85%] rounded-2xl bg-white px-4 py-3 text-sm shadow-sm"
-                : "mr-auto max-w-[85%] rounded-2xl bg-stone-200/60 px-4 py-3 text-sm"
-            }
-          >
-            {message.body ? (
-              <MarkdownBody content={message.body} />
-            ) : message.pending ? (
-              <p className="text-stone-600">
-                <span className="status-sweep">{pendingLabel}</span>
-              </p>
-            ) : null}
-            {message.created_at ? (
-              <p
-                className={`mt-1.5 text-[11px] leading-none ${
-                  isUser ? "text-right text-stone-400" : "text-stone-500"
-                }`}
-              >
-                {formatMessageTime(message.created_at)}
-              </p>
-            ) : null}
-          </div>
-        )}
-      </div>
-    );
+  function renderSlice(slice: BaseMessage[], fullList: BaseMessage[]) {
+    return slice.map((message) => {
+      const fullIndex = fullList.findIndex((row) => row.id === message.id);
+      const prev = fullIndex > 0 ? fullList[fullIndex - 1] : undefined;
+      const messageId = message.id ?? `${message.getType()}-${fullIndex}`;
+      return (
+        <TranscriptEntry
+          key={messageId}
+          stream={stream}
+          message={message}
+          prevMessage={prev}
+          messageId={messageId}
+          fallbackCreatedAt={fallbackCreatedAt}
+          toolCalls={toolCalls}
+          matches={matches}
+          selectedStudyIds={selectedStudyIds}
+          hasPage={hasPage}
+          busy={busy}
+          reasoningRunning={
+            busy &&
+            message.getType() === "ai" &&
+            message.id === lastVisibleId
+          }
+          onToggleStudy={toggleStudy}
+          onGenerate={() => void generatePitch()}
+        />
+      );
+    });
   }
 
+  const showFallbackStudies =
+    matches.length > 0 &&
+    messagesAfterStudies.length > 0 &&
+    !visibleMessages.some((message) => {
+      if (message.getType() !== "ai") return false;
+      const ids = (message as AIMessage).tool_calls?.map((c) => c.id) ?? [];
+      return toolCallsForMessage(ids, toolCalls).some(
+        (call) => call.name === "recommend_pitch_studies",
+      );
+    });
+
   return (
-    <main className="flex min-h-[calc(100vh-8rem)] flex-col">
-      <header className="sticky top-0 z-20 mb-4 border-b border-stone-300 bg-[var(--paper)] pb-3">
+    <main className="flex h-[calc(100vh-4rem)] flex-col">
+      <header className="mb-4 shrink-0 border-b border-stone-300 bg-[var(--paper)] pb-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-xl font-semibold text-stone-800">
-            {pitch.data?.title || getCreateStreamSeed(pitchId)?.userText || "Pitch chat"}
+            {pitch.data?.title || "Pitch chat"}
           </h1>
           {hasPage ? (
             <div className="flex items-center gap-2">
@@ -721,98 +656,109 @@ export function PitchResults() {
         </div>
       </header>
 
-      <div ref={transcriptRef} className="flex flex-1 flex-col gap-4 overflow-y-auto pb-4">
-        {messagesBeforeStudies.map((message) => renderMessage(message))}
+      <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+        <MessageScroller className="min-h-0 flex-1">
+          <MessageScrollerViewport>
+            <MessageScrollerContent>
+              {renderSlice(messagesBeforeStudies, visibleMessages)}
 
-        {!hasPendingAssistant && turnStatus ? (
-          <div className="mr-auto max-w-[85%]">
-            <p className="inline-flex items-center gap-2 rounded-full bg-stone-200/70 px-3 py-1.5 text-[13px] text-stone-600">
-              <Loader2 className="size-3 shrink-0 animate-spin" strokeWidth={2} aria-hidden />
-              <span>{turnStatus}</span>
-            </p>
-          </div>
-        ) : null}
-
-        {matches.length > 0 ? (
-          <section className="mt-2">
-            <div className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <h2 className="text-sm font-medium text-stone-600">Suggested studies</h2>
-              {!hasPage ? (
-                <p className="text-xs text-stone-500">
-                  Select the ones to include, then generate a pitch.
-                </p>
+              {showFallbackStudies ? (
+                <MessageScrollerItem messageId="suggested-studies">
+                  <section className="mt-2">
+                    <div className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <h2 className="text-sm font-medium text-stone-600">
+                        Suggested studies
+                      </h2>
+                      {!hasPage ? (
+                        <p className="text-xs text-stone-500">
+                          Select the ones to include, then generate a pitch.
+                        </p>
+                      ) : null}
+                    </div>
+                    <ul className="flex flex-col gap-3">
+                      {matches.map((match) => (
+                        <StudyMatchCard
+                          key={`${match.study_id}-${match.rank}`}
+                          match={match}
+                          selectable={!hasPage}
+                          checked={selectedStudyIds.includes(match.study_id)}
+                          onToggle={toggleStudy}
+                        />
+                      ))}
+                    </ul>
+                    {!hasPage ? (
+                      <div className="mt-4 flex justify-end">
+                        <button
+                          type="button"
+                          className="cursor-pointer rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+                          disabled={busy || selectedStudyIds.length === 0}
+                          onClick={() => void generatePitch()}
+                        >
+                          Generate pitch
+                        </button>
+                      </div>
+                    ) : null}
+                  </section>
+                </MessageScrollerItem>
               ) : null}
-            </div>
-            <ul className="flex flex-col gap-3">
-              {matches.map((match) => (
-                <StudyMatchCard
-                  key={`${match.study_id}-${match.rank}`}
-                  match={match}
-                  selectable={!hasPage}
-                  checked={selectedStudyIds.includes(match.study_id)}
-                  onToggle={toggleStudy}
-                />
-              ))}
-            </ul>
-            {!hasPage ? (
-              <div className="mt-4 flex justify-end">
-                <button
-                  type="button"
-                  className="cursor-pointer rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
-                  disabled={busy || selectedStudyIds.length === 0}
-                  onClick={() => void generatePitch()}
-                >
-                  Generate pitch
-                </button>
-              </div>
-            ) : null}
-          </section>
-        ) : null}
 
-        {messagesAfterStudies.map((message) => renderMessage(message))}
+              {renderSlice(messagesAfterStudies, visibleMessages)}
 
-        <div ref={bottomRef} />
-      </div>
+              {showThinking ? (
+                <MessageScrollerItem messageId="thinking">
+                  <ThinkingIndicator />
+                </MessageScrollerItem>
+              ) : null}
+            </MessageScrollerContent>
+          </MessageScrollerViewport>
+          <MessageScrollerButton />
+          <MessageScrollerButton direction="start" />
+        </MessageScroller>
 
-      <div className="sticky bottom-0 z-10 mt-auto border-t border-stone-300 bg-[var(--paper)] pt-3">
-        {showBackToTop ? (
-          <button
-            type="button"
-            className="group absolute -top-11 -right-10 flex size-8 cursor-pointer items-center justify-center rounded-full border border-stone-300 bg-white text-stone-600 shadow-sm transition-colors hover:text-stone-900"
-            aria-label="Back to top"
-            title="Back to top"
-            onClick={scrollToTop}
-          >
-            <span className="pointer-events-none absolute bottom-full left-1/2 mb-1.5 hidden -translate-x-1/2 rounded-md bg-stone-800 px-2 py-1 text-[11px] font-medium whitespace-nowrap text-white group-hover:block">
-              Back to top
-            </span>
-            <ArrowUpToLine className="size-3.5" strokeWidth={1.75} />
-          </button>
-        ) : null}
-        <form onSubmit={sendFollowUp}>
-        <div className="flex items-end gap-2 rounded-[1.5rem] border border-stone-300 bg-white px-3 py-2">
-          <textarea
-            ref={composerRef}
-            className="max-h-32 min-h-10 flex-1 resize-none bg-transparent px-1 py-2 text-sm outline-none"
-            rows={1}
-            placeholder="Continue the conversation…"
-            value={draft}
-            disabled={busy}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={onKeyDown}
-          />
-          <button
-            type="submit"
-            className="mb-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-white disabled:opacity-40"
-            disabled={busy || !draft.trim()}
-            aria-label="Send"
-          >
-            <ArrowUp className="size-4" strokeWidth={2.25} />
-          </button>
-        </div>
-          {error ? <p className="mt-2 text-sm text-red-700">{error}</p> : null}
-        </form>
-      </div>
+        <FollowUpComposer
+          draft={draft}
+          onDraftChange={setDraft}
+          onSubmit={sendFollowUp}
+          disabled={busy}
+          textareaRef={composerRef}
+          error={error}
+        />
+      </MessageScrollerProvider>
     </main>
+  );
+}
+
+function FollowUpComposer({
+  draft,
+  onDraftChange,
+  onSubmit,
+  disabled,
+  textareaRef,
+  error,
+}: {
+  draft: string;
+  onDraftChange: (value: string) => void;
+  onSubmit: (event: FormEvent, scrollToEnd?: () => void) => void | Promise<void>;
+  disabled: boolean;
+  textareaRef: RefObject<HTMLTextAreaElement | null>;
+  error: string | null;
+}) {
+  const { scrollToEnd } = useMessageScroller();
+  return (
+    <div className="mt-auto shrink-0 border-t border-stone-300 bg-[var(--paper)] pt-3">
+      <PromptInput
+        draft={draft}
+        onDraftChange={onDraftChange}
+        onSubmit={(event) => {
+          void onSubmit(event, () => {
+            scrollToEnd({ behavior: "smooth" });
+          });
+        }}
+        disabled={disabled}
+        placeholder="Continue the conversation…"
+        textareaRef={textareaRef}
+      />
+      {error ? <p className="mt-2 text-sm text-red-700">{error}</p> : null}
+    </div>
   );
 }
