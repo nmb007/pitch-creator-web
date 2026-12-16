@@ -1,5 +1,3 @@
-export const STATUS_WORKING = "Hang tight, we're working on it!";
-
 export type ChatMessage = {
   id: string;
   role: string;
