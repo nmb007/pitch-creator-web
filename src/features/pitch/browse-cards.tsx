@@ -127,8 +127,15 @@ export function BrowseCards({ output }: { output: unknown }) {
       </Bubble>
     );
   }
+  const intro =
+    studies.length === 1
+      ? "Please find the matching case study below."
+      : `Please find the ${studies.length} matching case studies below.`;
+
   return (
-    <ul className="mt-2 flex flex-col gap-2">
+    <div className="mt-2 flex flex-col gap-2">
+      <p className="text-sm leading-relaxed text-foreground/90">{intro}</p>
+      <ul className="flex flex-col gap-2">
       {studies.map((study) => {
         const relevancy = study.relevancy;
         return (
@@ -169,6 +176,7 @@ export function BrowseCards({ output }: { output: unknown }) {
           </li>
         );
       })}
-    </ul>
+      </ul>
+    </div>
   );
 }
