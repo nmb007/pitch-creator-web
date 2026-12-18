@@ -149,8 +149,14 @@ export function StudyMatchCards({
     );
   }
 
+  const intro =
+    ordered.length === 1
+      ? "Please find the matching case study below."
+      : `Please find the ${ordered.length} matching case studies below.`;
+
   return (
-    <>
+    <div className="flex flex-col gap-2">
+      <p className="text-sm leading-relaxed text-foreground/90">{intro}</p>
       <ul className="flex flex-col gap-3">
         {ordered.map((match) => (
           <StudyMatchCard
@@ -174,6 +180,6 @@ export function StudyMatchCards({
           </button>
         </div>
       ) : null}
-    </>
+    </div>
   );
 }
