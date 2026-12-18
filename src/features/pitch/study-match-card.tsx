@@ -16,14 +16,20 @@ function StudyMatchCard({
   selectable,
   checked,
   onToggle,
+  onOpenStudy,
 }: {
   match: MatchItem;
   selectable: boolean;
   checked: boolean;
   onToggle: (studyId: string, next: boolean) => void;
+  onOpenStudy?: (studyId: string) => void;
 }) {
   const [sourceOpen, setSourceOpen] = useState(false);
   const relevancy = parseRelevancy(match.relevancy);
+  const titleClass =
+    relevancy != null || match.section
+      ? "mt-1.5 text-base font-semibold leading-snug text-stone-800"
+      : "text-base font-semibold leading-snug text-stone-800";
   return (
     <li
       className={
@@ -51,15 +57,17 @@ function StudyMatchCard({
               <p className="text-xs text-stone-500">{match.section}</p>
             ) : null}
           </div>
-          <h3
-            className={
-              relevancy != null || match.section
-                ? "mt-1.5 text-base font-semibold leading-snug text-stone-800"
-                : "text-base font-semibold leading-snug text-stone-800"
-            }
-          >
-            {match.title}
-          </h3>
+          {onOpenStudy ? (
+            <button
+              type="button"
+              className={`${titleClass} cursor-pointer text-left transition-colors hover:text-[var(--accent)]`}
+              onClick={() => onOpenStudy(match.study_id)}
+            >
+              {match.title}
+            </button>
+          ) : (
+            <h3 className={titleClass}>{match.title}</h3>
+          )}
         </div>
       </div>
       {match.reason ? (
@@ -108,6 +116,7 @@ export function StudyMatchCards({
   onToggle,
   busy,
   onGenerate,
+  onOpenStudy,
   emptyMessage = "No studies were recommended for this brief. Refine the requirements and try again.",
 }: {
   matches: MatchItem[];
@@ -117,6 +126,7 @@ export function StudyMatchCards({
   onToggle: (studyId: string, next: boolean) => void;
   busy?: boolean;
   onGenerate?: () => void;
+  onOpenStudy?: (studyId: string) => void;
   emptyMessage?: string;
 }) {
   const ordered = useMemo(
@@ -165,6 +175,7 @@ export function StudyMatchCards({
             selectable={!hasPage}
             checked={selectedStudyIds.includes(match.study_id)}
             onToggle={onToggle}
+            {...(onOpenStudy ? { onOpenStudy } : {})}
           />
         ))}
       </ul>

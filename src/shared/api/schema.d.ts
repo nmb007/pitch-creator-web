@@ -75,7 +75,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Active studies */
         get: operations["listStudies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studies/{study_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current case study details */
+        get: operations["getStudy"];
         put?: never;
         post?: never;
         delete?: never;
@@ -236,6 +254,20 @@ export interface components {
             client_name?: string | null;
             status: string;
         };
+        StudyDetailResponse: {
+            /** Format: uuid */
+            id: string;
+            section: string;
+            title: string;
+            client_name?: string | null;
+            background?: string;
+            challenge?: string;
+            approach?: string;
+            solution?: string;
+            outcome?: string;
+            tech_stack?: string;
+            raw_text?: string;
+        };
         PitchMessage: {
             message: string;
         };
@@ -249,10 +281,6 @@ export interface components {
             updated_at: string;
             has_matches: boolean;
             has_page: boolean;
-            opening_text?: string | null;
-        };
-        SelectionAppliedResponse: {
-            study_ids: string[];
         };
         SelectionRequest: {
             study_ids: string[];
@@ -289,7 +317,6 @@ export interface components {
             /** Format: uuid */
             study_id: string;
             selected: boolean;
-            relevancy?: string | null;
         };
         MessageResponse: {
             /** Format: uuid */
@@ -421,6 +448,35 @@ export interface operations {
             };
         };
     };
+    getStudy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current case study */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyDetailResponse"];
+                };
+            };
+            /** @description Study not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listPitches: {
         parameters: {
             query?: never;
@@ -459,13 +515,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Pitch row and optional opening text for the first Aegra run */
+            /** @description SSE stream for the first turn (ready, message.user, assistant.delta, assistant.message, matches, interrupted, error, done) */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PitchResponse"];
+                    "text/event-stream": string;
                 };
             };
         };
@@ -507,13 +563,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Selected study ids marked on pitch_matches */
+            /** @description SSE stream for pitch generation (status, assistant.delta, assistant.message, error, done) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SelectionAppliedResponse"];
+                    "text/event-stream": string;
                 };
             };
         };

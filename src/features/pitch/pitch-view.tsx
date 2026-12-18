@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { StudySectionsBody } from "@/features/pitch/study-sections";
 import { apiClient } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import type { components } from "@/shared/api/schema";
@@ -13,31 +14,6 @@ import { MarkdownBody } from "@/shared/ui/markdown-body";
 
 type PageStudy = components["schemas"]["PageStudyResponse"];
 type PageData = components["schemas"]["PageResponse"];
-
-const STUDY_SECTIONS: { key: keyof PageStudy; label: string }[] = [
-  { key: "background", label: "Background" },
-  { key: "challenge", label: "Challenge" },
-  { key: "approach", label: "Approach" },
-  { key: "solution", label: "Solution" },
-  { key: "outcome", label: "Outcome" },
-  { key: "tech_stack", label: "Tech stack" },
-];
-
-function studySections(study: PageStudy): { label: string; text: string }[] {
-  const sections: { label: string; text: string }[] = [];
-  for (const { key, label } of STUDY_SECTIONS) {
-    const value = study[key];
-    if (typeof value !== "string") {
-      continue;
-    }
-    const text = value.trim();
-    if (!text) {
-      continue;
-    }
-    sections.push({ label, text });
-  }
-  return sections;
-}
 
 function StudyAccordionItem({
   study,
@@ -53,7 +29,6 @@ function StudyAccordionItem({
   const [rewriteMode, setRewriteMode] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const sections = studySections(study);
   const dialogBusy = busy || submitting;
 
   function openConfirm() {
@@ -128,26 +103,7 @@ function StudyAccordionItem({
       </div>
       {open ? (
         <div className="border-t border-stone-200 px-4 py-3">
-          {sections.length > 0 ? (
-            <div className="flex flex-col gap-3">
-              {sections.map((section) => (
-                <div key={section.label}>
-                  <p className="text-[11px] font-medium tracking-wide text-stone-500 uppercase">
-                    {section.label}
-                  </p>
-                  <p className="mt-1 text-sm leading-relaxed whitespace-pre-wrap text-stone-700">
-                    {section.text}
-                  </p>
-                </div>
-              ))}
-            </div>
-          ) : study.raw_text?.trim() ? (
-            <p className="text-sm leading-relaxed whitespace-pre-wrap text-stone-700">
-              {study.raw_text.trim()}
-            </p>
-          ) : (
-            <p className="text-sm text-stone-500">No details available for this study.</p>
-          )}
+          <StudySectionsBody study={study} />
         </div>
       ) : null}
 

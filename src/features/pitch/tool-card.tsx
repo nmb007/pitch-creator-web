@@ -90,6 +90,7 @@ export function ToolCard({
   onToggleStudy,
   busy,
   onGenerate,
+  onOpenStudy,
 }: {
   call: AssembledToolCall;
   matches: MatchItem[];
@@ -99,6 +100,7 @@ export function ToolCard({
   onToggleStudy: (studyId: string, next: boolean) => void;
   busy?: boolean;
   onGenerate?: () => void;
+  onOpenStudy?: (studyId: string) => void;
 }) {
   const status = call.status;
   const subtitle = toolSubtitle(call.input);
@@ -129,7 +131,10 @@ export function ToolCard({
           {...(subtitle ? { subtitle } : {})}
           {...(outputError ? { error: outputError } : {})}
         />
-        <BrowseCards output={call.output} />
+        <BrowseCards
+          output={call.output}
+          {...(onOpenStudy ? { onOpenStudy } : {})}
+        />
       </div>
     );
   }
@@ -160,6 +165,7 @@ export function ToolCard({
           onToggle={onToggleStudy}
           {...(busy !== undefined ? { busy } : {})}
           {...(onGenerate ? { onGenerate } : {})}
+          {...(onOpenStudy ? { onOpenStudy } : {})}
         />
       </div>
     );
