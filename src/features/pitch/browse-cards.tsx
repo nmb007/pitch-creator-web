@@ -10,6 +10,7 @@ import {
 
 export type BrowseStudyCard = {
   rank: number;
+  study_id: string;
   category: string;
   title: string;
   why_matched: string;
@@ -30,6 +31,7 @@ function parseBrowseOutput(output: unknown): BrowseStudyCard[] {
       continue;
     }
     const row = item as Record<string, unknown>;
+    const study_id = typeof row.study_id === "string" ? row.study_id : "";
     const rank = typeof row.rank === "number" ? row.rank : cards.length + 1;
     const category = typeof row.category === "string" ? row.category : "";
     const title = typeof row.title === "string" ? row.title : "Study";
@@ -39,7 +41,14 @@ function parseBrowseOutput(output: unknown): BrowseStudyCard[] {
     if (!title && !why_matched) {
       continue;
     }
-    cards.push({ rank, category, title, why_matched, relevancy });
+    cards.push({
+      rank,
+      study_id,
+      category,
+      title,
+      why_matched,
+      ...(relevancy != null ? { relevancy } : {}),
+    });
   }
   return cards.sort((a, b) => {
     const aOrder = a.relevancy != null ? RELEVANCY_ORDER[a.relevancy] : 99;
@@ -51,7 +60,13 @@ function parseBrowseOutput(output: unknown): BrowseStudyCard[] {
   });
 }
 
-export function BrowseCards({ output }: { output: unknown }) {
+export function BrowseCards({
+  output,
+  onOpenStudy,
+}: {
+  output: unknown;
+  onOpenStudy?: (studyId: string) => void;
+}) {
   const studies = parseBrowseOutput(output);
   if (studies.length === 0) {
     return (
@@ -74,9 +89,10 @@ export function BrowseCards({ output }: { output: unknown }) {
       <ul className="flex flex-col gap-2">
         {studies.map((study) => {
           const relevancy = study.relevancy;
+          const canOpen = Boolean(onOpenStudy && study.study_id);
           return (
             <li
-              key={`${study.rank}-${study.title}`}
+              key={`${study.rank}-${study.study_id || study.title}`}
               className="rounded-xl border border-border bg-card p-4"
             >
               <div className="min-w-0 flex-1">
@@ -86,15 +102,29 @@ export function BrowseCards({ output }: { output: unknown }) {
                     <p className="text-xs text-muted-foreground">{study.category}</p>
                   ) : null}
                 </div>
-                <h3
-                  className={
-                    relevancy != null || study.category
-                      ? "mt-1.5 text-base font-semibold leading-snug text-foreground"
-                      : "text-base font-semibold leading-snug text-foreground"
-                  }
-                >
-                  {study.title}
-                </h3>
+                {canOpen ? (
+                  <button
+                    type="button"
+                    className={
+                      relevancy != null || study.category
+                        ? "mt-1.5 cursor-pointer text-left text-base font-semibold leading-snug text-foreground transition-colors hover:text-[var(--accent)]"
+                        : "cursor-pointer text-left text-base font-semibold leading-snug text-foreground transition-colors hover:text-[var(--accent)]"
+                    }
+                    onClick={() => onOpenStudy?.(study.study_id)}
+                  >
+                    {study.title}
+                  </button>
+                ) : (
+                  <h3
+                    className={
+                      relevancy != null || study.category
+                        ? "mt-1.5 text-base font-semibold leading-snug text-foreground"
+                        : "text-base font-semibold leading-snug text-foreground"
+                    }
+                  >
+                    {study.title}
+                  </h3>
+                )}
                 {study.why_matched ? (
                   <p className="mt-2 text-sm leading-relaxed text-foreground/90">
                     {study.why_matched}

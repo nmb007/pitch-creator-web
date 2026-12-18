@@ -94,7 +94,9 @@
     },
     "/v1/studies": {
       "get": {
+        "tags": ["studies"],
         "operationId": "listStudies",
+        "summary": "Active studies",
         "responses": {
           "200": {
             "description": "Active studies",
@@ -106,6 +108,34 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/v1/studies/{study_id}": {
+      "get": {
+        "tags": ["studies"],
+        "operationId": "getStudy",
+        "summary": "Current case study details",
+        "parameters": [
+          {
+            "name": "study_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current case study",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudyDetailResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Study not found"
           }
         }
       }
@@ -440,6 +470,23 @@
           "title": { "type": "string" },
           "client_name": { "type": ["string", "null"] },
           "status": { "type": "string" }
+        }
+      },
+      "StudyDetailResponse": {
+        "type": "object",
+        "required": ["id", "section", "title"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "section": { "type": "string" },
+          "title": { "type": "string" },
+          "client_name": { "type": ["string", "null"] },
+          "background": { "type": "string" },
+          "challenge": { "type": "string" },
+          "approach": { "type": "string" },
+          "solution": { "type": "string" },
+          "outcome": { "type": "string" },
+          "tech_stack": { "type": "string" },
+          "raw_text": { "type": "string" }
         }
       },
       "PitchMessage": {

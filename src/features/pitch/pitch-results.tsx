@@ -27,6 +27,7 @@ import {
 import { type MatchItem } from "@/features/pitch/chat-types";
 import { messageText, reasoningSegments } from "@/features/pitch/message-text";
 import { takeOpeningText } from "@/features/pitch/opening-storage";
+import { StudyDetailDialog } from "@/features/pitch/study-detail-dialog";
 import { StudyMatchCards } from "@/features/pitch/study-match-card";
 import { ToolCard, toolCallsForMessage } from "@/features/pitch/tool-card";
 import {
@@ -239,6 +240,7 @@ function TranscriptEntry({
   reasoningRunning,
   onToggleStudy,
   onGenerate,
+  onOpenStudy,
 }: {
   stream: ReturnType<typeof useStream>;
   message: BaseMessage;
@@ -254,6 +256,7 @@ function TranscriptEntry({
   reasoningRunning?: boolean;
   onToggleStudy: (studyId: string, next: boolean) => void;
   onGenerate: () => void;
+  onOpenStudy: (studyId: string) => void;
 }) {
   const createdAt =
     messageCreatedAt(stream, message) ?? fallbackCreatedAt ?? null;
@@ -325,6 +328,7 @@ function TranscriptEntry({
               busy={busy}
               onToggleStudy={onToggleStudy}
               onGenerate={onGenerate}
+              onOpenStudy={onOpenStudy}
             />
           ))}
           {timeLabel ? <MessageFooter>{timeLabel}</MessageFooter> : null}
@@ -343,6 +347,7 @@ export function PitchResults() {
   const [selectedStudyIds, setSelectedStudyIds] = useState<string[]>([]);
   const [selectionHydrated, setSelectionHydrated] = useState(false);
   const [hasPage, setHasPage] = useState(false);
+  const [openStudyId, setOpenStudyId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const openingSubmittedRef = useRef<string | null>(null);
@@ -505,6 +510,10 @@ export function PitchResults() {
     });
   }, []);
 
+  const openStudy = useCallback((studyId: string) => {
+    setOpenStudyId(studyId);
+  }, []);
+
   async function generatePitch() {
     if (!pitchId || selectedStudyIds.length === 0 || busy || hasPage) {
       return;
@@ -614,6 +623,7 @@ export function PitchResults() {
           }
           onToggleStudy={toggleStudy}
           onGenerate={() => void generatePitch()}
+          onOpenStudy={openStudy}
         />
       );
     });
@@ -687,6 +697,7 @@ export function PitchResults() {
                       onToggle={toggleStudy}
                       busy={busy}
                       onGenerate={() => void generatePitch()}
+                      onOpenStudy={openStudy}
                     />
                   </section>
                 </MessageScrollerItem>
@@ -714,6 +725,11 @@ export function PitchResults() {
           error={error}
         />
       </MessageScrollerProvider>
+
+      <StudyDetailDialog
+        studyId={openStudyId}
+        onClose={() => setOpenStudyId(null)}
+      />
     </main>
   );
 }
