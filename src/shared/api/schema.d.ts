@@ -289,6 +289,7 @@ export interface components {
             /** Format: uuid */
             study_id: string;
             selected: boolean;
+            relevancy?: string | null;
         };
         MessageResponse: {
             /** Format: uuid */

@@ -1,9 +1,14 @@
 "use client";
 
 import { BookOpen, ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { MatchItem } from "@/features/pitch/chat-types";
+import {
+  parseRelevancy,
+  RelevancyBadge,
+  RELEVANCY_ORDER,
+} from "@/features/pitch/relevancy-badge";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 
 function StudyMatchCard({
@@ -18,6 +23,7 @@ function StudyMatchCard({
   onToggle: (studyId: string, next: boolean) => void;
 }) {
   const [sourceOpen, setSourceOpen] = useState(false);
+  const relevancy = parseRelevancy(match.relevancy);
   return (
     <li
       className={
@@ -37,14 +43,21 @@ function StudyMatchCard({
               aria-label={`Select ${match.title}`}
             />
           </label>
-        ) : (
-          <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-stone-200/80 text-xs font-medium text-stone-600">
-            {match.rank}
-          </span>
-        )}
+        ) : null}
         <div className="min-w-0 flex-1">
-          <p className="text-xs text-stone-500">{match.section}</p>
-          <h3 className="mt-0.5 text-base font-semibold leading-snug text-stone-800">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {relevancy != null ? <RelevancyBadge relevancy={relevancy} /> : null}
+            {match.section ? (
+              <p className="text-xs text-stone-500">{match.section}</p>
+            ) : null}
+          </div>
+          <h3
+            className={
+              relevancy != null || match.section
+                ? "mt-1.5 text-base font-semibold leading-snug text-stone-800"
+                : "text-base font-semibold leading-snug text-stone-800"
+            }
+          >
             {match.title}
           </h3>
         </div>
@@ -106,6 +119,21 @@ export function StudyMatchCards({
   onGenerate?: () => void;
   emptyMessage?: string;
 }) {
+  const ordered = useMemo(
+    () =>
+      [...matches].sort((a, b) => {
+        const aRel = parseRelevancy(a.relevancy);
+        const bRel = parseRelevancy(b.relevancy);
+        const aOrder = aRel != null ? RELEVANCY_ORDER[aRel] : 99;
+        const bOrder = bRel != null ? RELEVANCY_ORDER[bRel] : 99;
+        if (aOrder !== bOrder) {
+          return aOrder - bOrder;
+        }
+        return a.rank - b.rank;
+      }),
+    [matches],
+  );
+
   if (loading && matches.length === 0) {
     return (
       <Bubble variant="secondary">
@@ -124,7 +152,7 @@ export function StudyMatchCards({
   return (
     <>
       <ul className="flex flex-col gap-3">
-        {matches.map((match) => (
+        {ordered.map((match) => (
           <StudyMatchCard
             key={`${match.study_id}-${match.rank}`}
             match={match}

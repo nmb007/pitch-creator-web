@@ -14,4 +14,5 @@ export type MatchItem = {
   title: string;
   study_id: string;
   selected: boolean;
+  relevancy?: string | null;
 };
