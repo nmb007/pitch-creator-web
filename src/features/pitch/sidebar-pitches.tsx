@@ -70,7 +70,7 @@ export function SidebarPitches() {
         return (
           <li key={pitch.id}>
             <Link
-              href={href}
+              href={href as `/chat?id=${string}`}
               title={label}
               className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm no-underline transition-colors ${
                 active
