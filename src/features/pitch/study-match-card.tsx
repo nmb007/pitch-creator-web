@@ -97,7 +97,7 @@ function StudyMatchCard({
           </button>
           {sourceOpen ? (
             <div className="border-t border-stone-200 px-3 py-3">
-              <blockquote className="border-l-2 border-stone-300 pl-3 text-sm leading-relaxed whitespace-pre-wrap text-stone-600">
+              <blockquote className="text-sm leading-relaxed whitespace-pre-wrap text-stone-600">
                 {match.source_quote}
               </blockquote>
             </div>
